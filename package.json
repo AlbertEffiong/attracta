@@ -1,0 +1,19 @@
+{
+  "name": "attracta-couture",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Attracta Couture — an Abuja fashion house for bespoke clothing, tailoring and ready-to-wear collections. Editorial commerce experience built with Next.js App Router.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}
