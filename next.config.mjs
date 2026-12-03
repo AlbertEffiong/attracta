@@ -9,7 +9,9 @@ const nextConfig = {
     ]
   },
   async rewrites() {
-    const api = process.env.API_URL;
+    const raw = process.env.API_URL;
+    if (!raw) return [];
+    const api = raw.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "");
     if (!api) return [];
     return {
       beforeFiles: [
