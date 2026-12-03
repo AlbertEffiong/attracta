@@ -11,7 +11,7 @@ function allowedOrigins() {
   const raw = process.env.CORS_ORIGIN || process.env.FRONTEND_URL || "";
   return raw
     .split(",")
-    .map((value) => value.trim())
+    .map((value) => value.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 }
 
