@@ -1,4 +1,5 @@
 import { aboutImages } from "@/lib/products";
+import { business } from "@/lib/business";
 import ContactClient from "./ContactClient";
 
 export const metadata = {
@@ -88,11 +89,11 @@ export default function ContactPage() {
             <div className="contact-block" id="appointments">
               <h3>The atelier</h3>
               <p>
-                18 Ahmadu Bello Way
+                {business.addressLines[0]}
                 <br />
-                Wuse II, Abuja
+                {business.addressLines[1]}
                 <br />
-                Federal Capital Territory, Nigeria
+                {business.addressLines[2]}
               </p>
             </div>
             <div className="contact-block">
@@ -108,15 +109,17 @@ export default function ContactPage() {
             <div className="contact-block">
               <h3>Write &amp; call</h3>
               <p>
-                <a href="mailto:hello@attractacouture.com">
-                  hello@attractacouture.com
+                <a href={`mailto:${business.email}`}>{business.email}</a>
+                <br />
+                <a href={business.phoneHref}>{business.phoneDisplay}</a>
+                <br />
+                <a href={business.instagram.href} target="_blank" rel="noreferrer">
+                  Instagram {business.instagram.handle}
                 </a>
                 <br />
-                <a href="mailto:press@attractacouture.com">
-                  press@attractacouture.com
+                <a href={business.tiktok.href} target="_blank" rel="noreferrer">
+                  TikTok {business.tiktok.handle}
                 </a>
-                <br />
-                <a href="tel:+2347000000000">+234 700 000 0000</a>
               </p>
             </div>
           </aside>

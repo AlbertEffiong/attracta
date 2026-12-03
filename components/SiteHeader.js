@@ -4,13 +4,15 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCart } from "./CartProvider";
+import { business } from "@/lib/business";
 import { IconArrowRight, IconBag, IconClose, IconSearch } from "./Icons";
 
 const NAV = [
   { label: "Shop", href: "/shop" },
   { label: "Lookbook", href: "/lookbook" },
   { label: "About", href: "/about" },
-  { label: "Contact", href: "/contact" }
+  { label: "Contact", href: "/contact" },
+  { label: "Orders", href: "/orders" }
 ];
 
 const POPULAR = ["Dresses", "Tailoring", "Bridal", "Ready-to-wear", "Bespoke"];
@@ -213,14 +215,12 @@ export default function SiteHeader() {
             <div>
               Abuja Atelier
               <br />
-              18 Ahmadu Bello Way, Wuse II
+              {business.addressLines[0]}
             </div>
             <div>
-              <a href="mailto:hello@attractacouture.com">
-                hello@attractacouture.com
-              </a>
+              <a href={`mailto:${business.email}`}>{business.email}</a>
               <br />
-              <a href="tel:+2347000000000">+234 700 000 0000</a>
+              <a href={business.phoneHref}>{business.phoneDisplay}</a>
             </div>
           </div>
         </div>

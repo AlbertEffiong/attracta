@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getProducts } from "@/lib/catalog";
-import { calculateTotals } from "@/lib/format";
+import { calculateTotals, formatPrice } from "@/lib/format";
 import { appendRecord } from "@/lib/storage";
+import { sendEmail, wrapEmail, escapeHtml } from "@/lib/email";
+import { isPaystackEnabled, initializeTransaction } from "@/lib/paystack";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -18,6 +21,14 @@ function clean(value, max = 200) {
 }
 
 export async function POST(request) {
+  const limit = rateLimit(`checkout:${clientIp(request)}`, 8, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many orders in a short time. Please try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter) } }
+    );
+  }
+
   try {
     const body = await request.json().catch(() => null);
     if (!body) {
@@ -129,7 +140,67 @@ export async function POST(request) {
       createdAt: new Date().toISOString()
     };
 
+    let authorizationUrl = null;
+
+    if (isPaystackEnabled() && totals.total > 0) {
+      try {
+        const callbackUrl = new URL("/checkout/complete", request.url).toString();
+        const payment = await initializeTransaction({
+          amount: Math.round(totals.total * 100),
+          email,
+          reference: record.orderId,
+          callbackUrl,
+          metadata: { orderId: record.orderId }
+        });
+        authorizationUrl = payment.authorization_url;
+        record.status = "pending";
+        record.payment = {
+          provider: "paystack",
+          reference: record.orderId,
+          authorizationUrl
+        };
+      } catch {
+        // If Paystack init fails, fall back to the demo (unpaid) order flow.
+        authorizationUrl = null;
+      }
+    }
+
     await appendRecord("orders.json", record);
+
+    const lines = resolvedItems
+      .map(
+        (item) =>
+          `<li>${escapeHtml(item.name)} — ${escapeHtml(item.color)} / ${escapeHtml(item.size)} × ${item.qty} — ${formatPrice(item.price * item.qty)}</li>`
+      )
+      .join("");
+
+    try {
+      await sendEmail({
+        to: email,
+        replyTo: process.env.EMAIL_TO || process.env.EMAIL_FROM,
+        subject: `Your Attracta order ${record.orderId}`,
+        html: wrapEmail({
+          title: `Thank you, ${escapeHtml(name.split(" ")[0] || "friend")}.`,
+          body: `<p>Your order has been received and sent to the atelier.</p><ul style="padding-left:18px;">${lines}</ul><p style="margin-top:16px;">Total: <strong>${formatPrice(totals.total)}</strong></p><p style="margin-top:16px;">Order <strong>${record.orderId}</strong>. We will write again when your pieces are ready to dispatch.</p>`
+        })
+      });
+    } catch {
+      // Non-blocking: order is already saved.
+    }
+
+    try {
+      await sendEmail({
+        to: process.env.EMAIL_TO || process.env.EMAIL_FROM,
+        replyTo: email,
+        subject: `New order ${record.orderId} — ${formatPrice(totals.total)}`,
+        html: wrapEmail({
+          title: "A new order for the atelier.",
+          body: `<p><strong>${escapeHtml(name)}</strong> · ${escapeHtml(email)} · ${escapeHtml(phone)}</p><p>${escapeHtml(address)}, ${escapeHtml(city)}, ${escapeHtml(state)}</p><ul style="padding-left:18px;">${lines}</ul><p>Total: <strong>${formatPrice(totals.total)}</strong></p>${note ? `<p>Note: ${escapeHtml(note)}</p>` : ""}`
+        })
+      });
+    } catch {
+      // Non-blocking.
+    }
 
     return NextResponse.json(
       {
@@ -138,6 +209,9 @@ export async function POST(request) {
         discount: totals.discount,
         shipping: totals.shipping,
         total: totals.total,
+        status: record.status,
+        paymentRequired: Boolean(authorizationUrl),
+        authorizationUrl,
         customer: { name, email }
       },
       { status: 201 }

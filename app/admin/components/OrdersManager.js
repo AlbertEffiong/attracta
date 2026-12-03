@@ -3,14 +3,18 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatPrice } from "@/lib/format";
-
-const STATUSES = ["received", "processing", "shipped", "delivered", "cancelled"];
+import { ALL_STATUSES, STATUS_LABELS, canTransition } from "@/lib/order-status";
+import { IconClose } from "@/components/Icons";
 
 export default function OrdersManager({ initialOrders }) {
   const router = useRouter();
   const [filter, setFilter] = useState("all");
   const [open, setOpen] = useState(null);
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(null);
+  const [reason, setReason] = useState("");
+  const [modalError, setModalError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const orders = useMemo(
     () =>
@@ -20,19 +24,44 @@ export default function OrdersManager({ initialOrders }) {
     [initialOrders, filter]
   );
 
-  async function changeStatus(orderId, status) {
+  function requestChange(order, status) {
+    if (status === order.status) return;
     setError("");
-    const response = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status })
-    });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      setError(data.error || "We could not update that order.");
+    setModalError("");
+    setReason("");
+    setPending({ order, status });
+  }
+
+  async function confirmChange() {
+    if (!pending) return;
+    if (pending.status === "cancelled" && reason.trim().length < 3) {
+      setModalError("Please provide a reason for cancelling (at least 3 characters).");
       return;
     }
-    router.refresh();
+    setBusy(true);
+    setModalError("");
+    try {
+      const response = await fetch(
+        `/api/admin/orders/${encodeURIComponent(pending.order.orderId)}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: pending.status, reason })
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setModalError(data.error || "We could not update that order.");
+        return;
+      }
+      setPending(null);
+      router.refresh();
+    } catch {
+      setModalError("We could not update that order.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -50,9 +79,9 @@ export default function OrdersManager({ initialOrders }) {
           aria-label="Filter orders by status"
         >
           <option value="all">All statuses</option>
-          {STATUSES.map((status) => (
+          {ALL_STATUSES.map((status) => (
             <option key={status} value={status}>
-              {status}
+              {STATUS_LABELS[status]}
             </option>
           ))}
         </select>
@@ -87,33 +116,25 @@ export default function OrdersManager({ initialOrders }) {
                     </td>
                     <td>{formatPrice(order.totals?.total)}</td>
                     <td>
-                      <select
-                        className="admin-select"
-                        value={order.status}
-                        onChange={(event) =>
-                          changeStatus(order.orderId, event.target.value)
-                        }
-                      >
-                        {STATUSES.map((status) => (
-                          <option key={status} value={status}>
-                            {status}
-                          </option>
-                        ))}
-                      </select>
+                      <span className="admin-tag admin-tag--gold">
+                        {STATUS_LABELS[order.status] || order.status}
+                      </span>
                     </td>
                     <td className="admin-table__sub">
                       {new Date(order.createdAt).toLocaleDateString("en-NG")}
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="btn-admin btn-admin--ghost btn-admin--small"
-                        onClick={() =>
-                          setOpen(open === order.orderId ? null : order.orderId)
-                        }
-                      >
-                        {open === order.orderId ? "Hide" : "Details"}
-                      </button>
+                      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="btn-admin btn-admin--ghost btn-admin--small"
+                          onClick={() =>
+                            setOpen(open === order.orderId ? null : order.orderId)
+                          }
+                        >
+                          {open === order.orderId ? "Hide" : "Details"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -131,8 +152,51 @@ export default function OrdersManager({ initialOrders }) {
           <section className="admin-card" key={order.orderId}>
             <div className="admin-card__head">
               <h2>{order.orderId}</h2>
-              <span className="admin-tag admin-tag--gold">{order.status}</span>
+              <span className="admin-tag admin-tag--gold">
+                {STATUS_LABELS[order.status] || order.status}
+              </span>
             </div>
+
+            <div className="admin-field admin-field--full">
+              <label>Change status</label>
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                {ALL_STATUSES.filter((status) => status !== order.status).map(
+                  (status) => {
+                    const allowed = canTransition(order.status, status);
+                    return (
+                      <button
+                        key={status}
+                        type="button"
+                        disabled={!allowed}
+                        className="btn-admin btn-admin--ghost btn-admin--small"
+                        title={allowed ? "" : "Not allowed from current status"}
+                        onClick={() => requestChange(order, status)}
+                      >
+                        {STATUS_LABELS[status]}
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+            </div>
+
+            {order.statusHistory?.length ? (
+              <div className="admin-detail" style={{ marginTop: "1rem" }}>
+                {order.statusHistory.map((entry, index) => (
+                  <div key={index}>
+                    <span>
+                      {STATUS_LABELS[entry.status] || entry.status} ·{" "}
+                      {new Date(entry.at).toLocaleString("en-NG")}
+                    </span>
+                    <strong>
+                      {entry.by}
+                      {entry.reason ? ` — ${entry.reason}` : ""}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
             <div className="admin-list">
               {order.items?.map((item, index) => (
                 <div className="admin-list__row" key={`${item.id}-${index}`}>
@@ -186,6 +250,64 @@ export default function OrdersManager({ initialOrders }) {
             </div>
           </section>
         ))}
+
+      {pending ? (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal">
+            <div className="modal__head">
+              <h2>
+                Change to {STATUS_LABELS[pending.status]}?
+              </h2>
+              <button
+                type="button"
+                className="modal__close"
+                onClick={() => setPending(null)}
+                aria-label="Close"
+              >
+                <IconClose />
+              </button>
+            </div>
+            <p className="modal__copy">
+              You are about to mark order <strong>{pending.order.orderId}</strong> as{" "}
+              <strong>{STATUS_LABELS[pending.status]}</strong>. The customer will be
+              notified by email.
+            </p>
+            {pending.status === "cancelled" ? (
+              <>
+                <label htmlFor="admin-cancel-reason">Reason for cancelling</label>
+                <textarea
+                  id="admin-cancel-reason"
+                  className="admin-textarea"
+                  rows={3}
+                  placeholder="e.g. out of stock, customer request"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              </>
+            ) : null}
+            {modalError ? (
+              <p className="form-status form-status--err">{modalError}</p>
+            ) : null}
+            <div className="modal__foot">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setPending(null)}
+              >
+                Go back
+              </button>
+              <button
+                type="button"
+                className="btn btn--dark"
+                onClick={confirmChange}
+                disabled={busy}
+              >
+                {busy ? "Updating…" : "Confirm"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

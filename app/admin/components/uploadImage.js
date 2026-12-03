@@ -4,6 +4,7 @@ export async function uploadAdminImage(file) {
 
   const response = await fetch("/api/admin/uploads", {
     method: "POST",
+    credentials: "include",
     body
   });
   const data = await response.json().catch(() => ({}));

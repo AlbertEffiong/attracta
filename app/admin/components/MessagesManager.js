@@ -11,7 +11,8 @@ export default function MessagesManager({ initialMessages }) {
     if (!window.confirm(`Delete the message from ${name}?`)) return;
     setError("");
     const response = await fetch(`/api/admin/messages/${index}`, {
-      method: "DELETE"
+      method: "DELETE",
+      credentials: "include"
     });
     if (!response.ok) {
       setError("We could not delete that message.");

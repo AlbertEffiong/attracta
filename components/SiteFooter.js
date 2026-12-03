@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { business, socialLinks } from "@/lib/business";
 
 const SHOP_LINKS = [
   { label: "Women's fashion", href: "/shop?q=Women" },
@@ -38,36 +39,26 @@ export default function SiteFooter() {
               be kept for decades.
             </p>
             <p className="footer__address">
-              18 Ahmadu Bello Way, Wuse II, Abuja, FCT
+              {business.addressLines[0]}
+              <br />
+              {business.addressLines[1]}, {business.addressLines[2]}
+            </p>
+            <p className="footer__address">
+              <a href={business.phoneHref}>{business.phoneDisplay}</a>
             </p>
             <div className="footer__socials">
-              <a
-                className="footer__social"
-                href="https://www.instagram.com/"
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Instagram"
-              >
-                IG
-              </a>
-              <a
-                className="footer__social"
-                href="https://www.pinterest.com/"
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Pinterest"
-              >
-                PT
-              </a>
-              <a
-                className="footer__social"
-                href="https://www.tiktok.com/"
-                target="_blank"
-                rel="noreferrer"
-                aria-label="TikTok"
-              >
-                TT
-              </a>
+              {socialLinks.map((social) => (
+                <a
+                  key={social.label}
+                  className="footer__social"
+                  href={social.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={social.label}
+                >
+                  {social.label === "Instagram" ? "IG" : "TT"}
+                </a>
+              ))}
             </div>
           </div>
 
@@ -112,6 +103,7 @@ export default function SiteFooter() {
         <div className="footer__bottom">
           <span>© 2026 Attracta Couture. All rights reserved.</span>
           <div className="footer__bottom-links">
+            <Link href="/orders">My orders</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/contact">Client care</Link>

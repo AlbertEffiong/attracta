@@ -16,11 +16,13 @@ export async function POST(request) {
     );
   }
 
+  const isProduction = process.env.NODE_ENV === "production";
+
   const response = NextResponse.json({ ok: true });
   response.cookies.set(ADMIN_COOKIE, createAdminToken(), {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    sameSite: isProduction ? "none" : "lax",
+    secure: isProduction,
     path: "/",
     maxAge: 60 * 60 * 24 * 7
   });

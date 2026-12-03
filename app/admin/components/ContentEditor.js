@@ -76,6 +76,7 @@ export default function ContentEditor({ initialContent }) {
     setSaved("");
     const response = await fetch("/api/admin/content", {
       method: "PUT",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(content)
     });

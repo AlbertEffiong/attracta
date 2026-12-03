@@ -27,7 +27,8 @@ export default function ProductsManager({ initialProducts }) {
     if (!window.confirm(`Remove "${product.name}" from the shop?`)) return;
     setError("");
     const response = await fetch(`/api/admin/products/${product.id}`, {
-      method: "DELETE"
+      method: "DELETE",
+      credentials: "include"
     });
     if (!response.ok) {
       setError("We could not remove that piece.");

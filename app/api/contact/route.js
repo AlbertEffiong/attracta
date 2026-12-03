@@ -1,11 +1,21 @@
 import { NextResponse } from "next/server";
 import { appendRecord } from "@/lib/storage";
+import { sendEmail, wrapEmail, escapeHtml } from "@/lib/email";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export async function POST(request) {
+  const limit = rateLimit(`contact:${clientIp(request)}`, 5, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many notes in a short time. Please try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter) } }
+    );
+  }
+
   try {
     const body = await request.json().catch(() => null);
     if (!body) {
@@ -64,6 +74,34 @@ export async function POST(request) {
     };
 
     await appendRecord("contact.json", record);
+
+    try {
+      await sendEmail({
+        to: process.env.EMAIL_TO || process.env.EMAIL_FROM,
+        replyTo: email,
+        subject: `Atelier enquiry: ${subject}`,
+        html: wrapEmail({
+          title: "A new note for the atelier.",
+          body: `<p><strong>${escapeHtml(name)}</strong> &lt;${escapeHtml(email)}&gt;</p><p style="margin-top:12px;">${escapeHtml(message).replace(/\n/g, "<br/>")}</p>`
+        })
+      });
+    } catch {
+      // Non-blocking: keep the enquiry saved even if email fails.
+    }
+
+    try {
+      await sendEmail({
+        to: email,
+        replyTo: process.env.EMAIL_TO || process.env.EMAIL_FROM,
+        subject: "We received your note — Attracta Couture",
+        html: wrapEmail({
+          title: "Thank you for writing.",
+          body: `<p>Dear ${escapeHtml(name.split(" ")[0] || "there")},</p><p style="margin-top:12px;">Your note has reached the atelier. We reply within one working day.</p><p style="margin-top:16px;">With care,<br/>The Atelier</p>`
+        })
+      });
+    } catch {
+      // Non-blocking.
+    }
 
     return NextResponse.json(
       {

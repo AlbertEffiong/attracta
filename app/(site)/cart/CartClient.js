@@ -78,6 +78,11 @@ export default function CartClient() {
         throw new Error(data.error || "We could not place your order.");
       }
 
+      if (data.authorizationUrl) {
+        window.location.href = data.authorizationUrl;
+        return;
+      }
+
       setOrder(data);
       setStatus("success");
       setForm(EMPTY_FORM);

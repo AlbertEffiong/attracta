@@ -12,7 +12,7 @@ export default function SubscribersManager({ initialSubscribers }) {
     setError("");
     const response = await fetch(
       `/api/admin/subscribers/${encodeURIComponent(email)}`,
-      { method: "DELETE" }
+      { method: "DELETE", credentials: "include" }
     );
     if (!response.ok) {
       setError("We could not remove that subscriber.");

@@ -1,0 +1,422 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Attracta Couture API",
+    "version": "1.0.0",
+    "description": "Storefront + admin API for Attracta Couture (Next.js App Router route handlers). Data is persisted in Neon Postgres; product imagery is stored in an S3-compatible bucket. Admin endpoints require a valid `attracta_admin` session cookie — sign in via `POST /api/admin/login` first (Swagger UI cannot set that cookie for you; use the login endpoint or a REST client with cookie jar)."
+  },
+  "servers": [
+    { "url": "http://localhost:3000", "description": "Local dev" },
+    { "url": "https://your-app.vercel.app", "description": "Production (frontend)" }
+  ],
+  "tags": [
+    { "name": "Storefront" },
+    { "name": "Admin" }
+  ],
+  "paths": {
+    "/api/products": {
+      "get": {
+        "tags": ["Storefront"],
+        "summary": "List / filter / sort products",
+        "parameters": [
+          { "name": "category", "in": "query", "schema": { "type": "string", "default": "all" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" }, "description": "Free-text search" },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["curated", "price-asc", "price-desc", "newest", "rating"], "default": "curated" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 48, "maximum": 48 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "products": { "type": "array", "items": { "$ref": "#/components/schemas/Product" } },
+                    "total": { "type": "integer" },
+                    "filters": { "type": "object" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checkout": {
+      "post": {
+        "tags": ["Storefront"],
+        "summary": "Place an order",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CheckoutRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Order created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CheckoutResponse" } } } },
+          "400": { "description": "Validation error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "500": { "description": "Server error" }
+        }
+      }
+    },
+    "/api/contact": {
+      "post": {
+        "tags": ["Storefront"],
+        "summary": "Send a note to the atelier",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "message"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "email": { "type": "string", "format": "email" },
+                  "subject": { "type": "string", "default": "General enquiry" },
+                  "message": { "type": "string" },
+                  "website": { "type": "string", "description": "Honeypot — leave empty" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Message stored" },
+          "400": { "description": "Validation error" }
+        }
+      }
+    },
+    "/api/newsletter": {
+      "post": {
+        "tags": ["Storefront"],
+        "summary": "Subscribe to the inner circle",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email"],
+                "properties": { "email": { "type": "string", "format": "email" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Subscribed" },
+          "200": { "description": "Already subscribed" },
+          "400": { "description": "Invalid email" }
+        }
+      }
+    },
+    "/api/admin/login": {
+      "post": {
+        "tags": ["Admin"],
+        "summary": "Sign in (sets attracta_admin cookie)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "required": ["password"], "properties": { "password": { "type": "string" } } }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Signed in" },
+          "401": { "description": "Wrong password" }
+        }
+      }
+    },
+    "/api/admin/logout": {
+      "post": { "tags": ["Admin"], "summary": "Clear session cookie", "responses": { "200": { "description": "Signed out" } } }
+    },
+    "/api/admin/products": {
+      "get": {
+        "tags": ["Admin"], "summary": "List all products (admin)",
+        "responses": { "200": { "description": "OK" }, "401": { "description": "Unauthorized" } }
+      },
+      "post": {
+        "tags": ["Admin"], "summary": "Create a product",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductInput" } } } },
+        "responses": { "201": { "description": "Created" }, "400": { "description": "Validation errors" }, "401": { "description": "Unauthorized" } }
+      }
+    },
+    "/api/admin/products/{id}": {
+      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "patch": {
+        "tags": ["Admin"], "summary": "Update a product",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductInput" } } } },
+        "responses": { "200": { "description": "Updated" }, "400": { "description": "Validation errors" }, "404": { "description": "Not found" } }
+      },
+      "delete": {
+        "tags": ["Admin"], "summary": "Delete a product",
+        "responses": { "200": { "description": "Deleted" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/api/admin/content": {
+      "get": { "tags": ["Admin"], "summary": "Get editable site content", "responses": { "200": { "description": "OK" } } },
+      "put": {
+        "tags": ["Admin"], "summary": "Replace site content (hero + campaigns)",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SiteContent" } } } },
+        "responses": { "200": { "description": "Saved" }, "400": { "description": "Validation error" } }
+      }
+    },
+    "/api/admin/orders/{orderId}": {
+      "parameters": [{ "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "patch": {
+        "tags": ["Admin"], "summary": "Update order status",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "type": "string", "enum": ["received", "processing", "shipped", "delivered", "cancelled"] } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Updated" }, "400": { "description": "Invalid status" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/api/admin/messages/{index}": {
+      "parameters": [{ "name": "index", "in": "path", "required": true, "schema": { "type": "integer" }, "description": "Zero-based position in the contact collection" }],
+      "delete": { "tags": ["Admin"], "summary": "Delete a contact message", "responses": { "200": { "description": "Deleted" }, "404": { "description": "Not found" } } }
+    },
+    "/api/admin/subscribers/{email}": {
+      "parameters": [{ "name": "email", "in": "path", "required": true, "schema": { "type": "string" }, "description": "URL-encoded subscriber email" }],
+      "delete": { "tags": ["Admin"], "summary": "Remove a subscriber", "responses": { "200": { "description": "Deleted" }, "404": { "description": "Not found" } } }
+    },
+    "/api/admin/uploads": {
+      "post": {
+        "tags": ["Admin"],
+        "summary": "Upload a product image to S3",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": { "type": "object", "required": ["file"], "properties": { "file": { "type": "string", "format": "binary" } } }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Uploaded", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UploadResponse" } } } },
+          "400": { "description": "Invalid file" },
+          "415": { "description": "Unsupported type / not an image" }
+        }
+      }
+    },
+    "/api/payments/verify": {
+      "get": {
+        "tags": ["Storefront"],
+        "summary": "Verify a Paystack payment and mark the order paid",
+        "parameters": [
+          { "name": "reference", "in": "query", "required": true, "schema": { "type": "string" }, "description": "Order reference (orderId), also accepted as trxref" }
+        ],
+        "responses": {
+          "200": { "description": "Payment verified and order marked paid" },
+          "400": { "description": "Missing reference" },
+          "402": { "description": "Payment not successful" },
+          "503": { "description": "Payments not enabled" }
+        }
+      }
+    },
+    "/api/orders": {
+      "get": {
+        "tags": ["Storefront"],
+        "summary": "Look up orders by customer email",
+        "parameters": [
+          { "name": "email", "in": "query", "required": true, "schema": { "type": "string", "format": "email" } }
+        ],
+        "responses": {
+          "200": { "description": "Orders for that email", "content": { "application/json": { "schema": { "type": "object", "properties": { "orders": { "type": "array", "items": { "$ref": "#/components/schemas/Order" } } } } } } },
+          "400": { "description": "Invalid email" },
+          "429": { "description": "Rate limited" }
+        }
+      }
+    },
+    "/api/orders/cancel": {
+      "post": {
+        "tags": ["Storefront"],
+        "summary": "Cancel an order (customer) with a reason",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["orderId", "email", "reason"],
+                "properties": {
+                  "orderId": { "type": "string" },
+                  "email": { "type": "string", "format": "email" },
+                  "reason": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cancelled" },
+          "400": { "description": "Invalid reason or order cannot be cancelled" },
+          "404": { "description": "Order not found" },
+          "429": { "description": "Rate limited" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Product": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "slug": { "type": "string" },
+          "name": { "type": "string" },
+          "collection": { "type": "string" },
+          "category": { "type": "string" },
+          "gender": { "type": "string" },
+          "price": { "type": "integer" },
+          "compareAt": { "type": ["integer", "null"] },
+          "badge": { "type": ["string", "null"] },
+          "rating": { "type": "number" },
+          "reviews": { "type": "integer" },
+          "colors": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "hex": { "type": "string" } } } },
+          "sizes": { "type": "array", "items": { "type": "string" } },
+          "images": { "type": "array", "items": { "type": "string" } },
+          "description": { "type": "string" },
+          "details": { "type": "array", "items": { "type": "string" } },
+          "materials": { "type": "string" },
+          "care": { "type": "string" },
+          "featured": { "type": "boolean" },
+          "newArrival": { "type": "boolean" },
+          "limited": { "type": "boolean" }
+        }
+      },
+      "ProductInput": {
+        "type": "object",
+        "description": "Accepted by normalizeProduct (lib/product-input.js). price/compareAt accept numbers or strings like '₦285k'.",
+        "properties": {
+          "name": { "type": "string" },
+          "collection": { "type": "string" },
+          "category": { "type": "string" },
+          "gender": { "type": "string", "enum": ["Women", "Men", "Unisex"] },
+          "price": { "type": "string", "examples": ["285000"] },
+          "compareAt": { "type": "string" },
+          "priceLabel": { "type": "string" },
+          "slug": { "type": "string" },
+          "badge": { "type": "string" },
+          "description": { "type": "string" },
+          "colors": { "type": "array", "items": { "type": "object" } },
+          "sizes": { "type": "array", "items": { "type": "string" } },
+          "images": { "type": "array", "items": { "type": "string" } },
+          "details": { "type": "array", "items": { "type": "string" } },
+          "materials": { "type": "string" },
+          "care": { "type": "string" },
+          "featured": { "type": "boolean" },
+          "newArrival": { "type": "boolean" },
+          "limited": { "type": "boolean" }
+        }
+      },
+      "CheckoutRequest": {
+        "type": "object",
+        "required": ["items", "customer"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "size", "color", "qty"],
+              "properties": {
+                "id": { "type": "string" },
+                "size": { "type": "string" },
+                "color": { "type": "string" },
+                "qty": { "type": "integer", "minimum": 1, "maximum": 9 }
+              }
+            }
+          },
+          "promo": { "type": "string", "examples": ["ATTRACTA10"] },
+          "customer": {
+            "type": "object",
+            "required": ["name", "email", "phone", "address", "city", "state"],
+            "properties": {
+              "name": { "type": "string" },
+              "email": { "type": "string", "format": "email" },
+              "phone": { "type": "string" },
+              "address": { "type": "string" },
+              "city": { "type": "string" },
+              "state": { "type": "string" },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      },
+      "CheckoutResponse": {
+        "type": "object",
+        "properties": {
+          "orderId": { "type": "string", "examples": ["AC-ABC123-XY12"] },
+          "subtotal": { "type": "integer" },
+          "discount": { "type": "integer" },
+          "shipping": { "type": "integer" },
+          "total": { "type": "integer" },
+          "customer": { "type": "object", "properties": { "name": { "type": "string" }, "email": { "type": "string" } } }
+        }
+      },
+      "SiteContent": {
+        "type": "object",
+        "properties": {
+          "hero": {
+            "type": "object",
+            "properties": {
+              "eyebrow": { "type": "string" },
+              "titleLead": { "type": "string" },
+              "titleEmphasis": { "type": "string" },
+              "lede": { "type": "string" }
+            }
+          },
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "eyebrow": { "type": "string" },
+                "title": { "type": "string" },
+                "copy": { "type": "string" },
+                "cta": { "type": "string" },
+                "href": { "type": "string" },
+                "image": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "UploadResponse": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string" },
+          "name": { "type": "string" },
+          "size": { "type": "integer" },
+          "type": { "type": "string" }
+        }
+      },
+      "Error": { "type": "object", "properties": { "error": { "type": "string" } } },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "orderId": { "type": "string" },
+          "status": { "type": "string", "enum": ["received", "processing", "shipped", "delivered", "cancelled"] },
+          "statusHistory": { "type": "array", "items": { "type": "object" } },
+          "items": { "type": "array", "items": { "type": "object" } },
+          "totals": { "type": "object" },
+          "createdAt": { "type": "string" },
+          "cancelReason": { "type": ["string", "null"] },
+          "cancelledBy": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}
