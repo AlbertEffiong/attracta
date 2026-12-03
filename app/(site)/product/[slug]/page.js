@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import ProductCard from "@/components/ProductCard";
 import { IconArrowRight } from "@/components/Icons";
 import { categories } from "@/lib/products";
-import { getProductBySlug, getProducts } from "@/lib/catalog";
+import { getProductBySlug, getProducts } from "@/lib/api";
 import ProductClient from "./ProductClient";
 
 export const dynamic = "force-dynamic";

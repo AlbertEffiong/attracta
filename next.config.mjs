@@ -7,6 +7,15 @@ const nextConfig = {
         hostname: "images.unsplash.com"
       }
     ]
+  },
+  async rewrites() {
+    const api = process.env.API_URL;
+    if (!api) return [];
+    return {
+      beforeFiles: [
+        { source: "/api/:path*", destination: `${api}/api/:path*` }
+      ]
+    };
   }
 };
 

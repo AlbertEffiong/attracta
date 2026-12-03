@@ -12,8 +12,7 @@ import {
   marqueeWords,
   values
 } from "@/lib/products";
-import { getProducts } from "@/lib/catalog";
-import { getSiteContent } from "@/lib/site-content";
+import { getProducts, getSiteContent } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { getProducts } from "@/lib/catalog";
+import { getProducts } from "@/lib/api";
 import ShopClient from "./ShopClient";
 
 export const dynamic = "force-dynamic";

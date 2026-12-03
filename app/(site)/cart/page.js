@@ -1,6 +1,6 @@
 import Link from "next/link";
 import ProductCard from "@/components/ProductCard";
-import { getProducts } from "@/lib/catalog";
+import { getProducts } from "@/lib/api";
 import CartClient from "./CartClient";
 
 export const dynamic = "force-dynamic";

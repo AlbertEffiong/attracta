@@ -147,6 +147,21 @@ This repo is a single Next.js app, so the simplest path is one Render **Node web
 
 Notes: the free plan spins down when idle (cold start on first request). No persistent disk is required — data lives in Neon and images in S3.
 
+### Deploy the frontend to Vercel (Render is the backend)
+
+The storefront now reads data through the backend API (`lib/api.js`), and `next.config.mjs` proxies `/api/*` to the backend when `API_URL` is set. So the Vercel deployment runs the UI and forwards all API calls to Render — no database on Vercel.
+
+1. Import the same GitHub repo into Vercel.
+2. Framework preset **Next.js**; build `npm run build`, start default.
+3. Add env var:
+   - `API_URL=https://attracta.onrender.com` (your Render backend).
+4. Deploy. All `/api/*` calls (products, checkout, orders, admin, uploads) are proxied to Render, and server-rendered pages fetch product/content data from Render.
+
+Notes:
+- Admin pages read Neon directly, so use the admin at the **Render** URL (or add `DATABASE_URL` on Vercel if you want admin there too).
+- No `DATABASE_URL`/S3/Resend secrets are needed on Vercel — they live on Render.
+- The in-memory rate limiter and CORS are irrelevant for the proxied Vercel frontend (same-origin); CORS on Render matters only for direct cross-origin clients.
+
 ### Optional split (Vercel frontend + Render backend)
 
 Neon + S3 remove the filesystem dependency, so the app can split cleanly:
