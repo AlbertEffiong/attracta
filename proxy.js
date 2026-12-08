@@ -32,7 +32,7 @@ function corsHeaders(request) {
   };
 }
 
-export function middleware(request) {
+export function proxy(request) {
   const headers = corsHeaders(request);
 
   if (request.method === "OPTIONS") {
@@ -40,7 +40,10 @@ export function middleware(request) {
   }
 
   const length = Number(request.headers.get("content-length") || 0);
-  const exempt = request.nextUrl.pathname.startsWith("/api/admin/uploads");
+  const pathname = request.nextUrl.pathname;
+  const exempt =
+    pathname.startsWith("/api/admin/uploads") ||
+    pathname === "/api/checkout/payment/upload";
   if (!exempt && length > 32 * 1024) {
     return NextResponse.json({ error: "Request body is too large." }, { status: 413, headers });
   }

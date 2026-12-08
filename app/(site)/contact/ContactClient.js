@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { IconArrowRight, IconCheck } from "@/components/Icons";
+import { business } from "@/lib/business";
 
 const EMPTY_FORM = {
   name: "",
@@ -159,7 +160,7 @@ export default function ContactClient() {
       </button>
       <p className="form-note">
         We reply within one working day. For urgent order enquiries, call{" "}
-        <a href="tel:+2347000000000">+234 700 000 0000</a>.
+        <a href={business.phoneHref}>{business.phoneDisplay}</a>.
       </p>
     </form>
   );

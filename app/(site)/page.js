@@ -126,7 +126,7 @@ export default async function HomePage() {
                 </div>
                 <div>
                   Atelier
-                  <strong>Wuse II, Abuja</strong>
+                  <strong>Asokoro, Abuja</strong>
                 </div>
                 <div>
                   Delivery

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatPrice } from "@/lib/format";
+import { paymentStatusLabel } from "@/lib/order-status";
 import { getProducts } from "@/lib/catalog";
 import { readRecords } from "@/lib/storage";
 
@@ -10,6 +11,7 @@ export const metadata = { title: "Overview — Atelier Admin" };
 const quickLinks = [
   { href: "/admin/products", title: "Add a piece", copy: "Publish new clothes to the shop." },
   { href: "/admin/orders", title: "Orders", copy: "Review and update order status." },
+  { href: "/admin/payments", title: "Payments", copy: "Verify bank-transfer receipts." },
   { href: "/admin/messages", title: "Messages", copy: "Read notes sent to the atelier." },
   { href: "/admin/content", title: "Site content", copy: "Edit the hero and campaigns." }
 ];
@@ -27,6 +29,9 @@ export default async function AdminDashboard() {
     0
   );
   const awaiting = orders.filter((order) => order.status === "received").length;
+  const paymentsToVerify = orders.filter(
+    (order) => order.paymentStatus === "Payment Under Review"
+  ).length;
   const recent = [...orders].reverse().slice(0, 6);
 
   return (
@@ -52,6 +57,13 @@ export default async function AdminDashboard() {
           <span>Orders to handle</span>
           <strong>{awaiting}</strong>
           <small>Still marked received</small>
+        </div>
+        <div className="admin-stat">
+          <span>Payments to verify</span>
+          <strong>{paymentsToVerify}</strong>
+          <small>
+            <Link href="/admin/payments">Review receipts</Link>
+          </small>
         </div>
         <div className="admin-stat">
           <span>Live pieces</span>
@@ -95,6 +107,7 @@ export default async function AdminDashboard() {
                   <th>Customer</th>
                   <th>Total</th>
                   <th>Status</th>
+                  <th>Payment</th>
                   <th>Placed</th>
                 </tr>
               </thead>
@@ -109,6 +122,15 @@ export default async function AdminDashboard() {
                     <td>{formatPrice(order.totals?.total)}</td>
                     <td>
                       <span className="admin-tag admin-tag--gold">{order.status}</span>
+                    </td>
+                    <td>
+                      {order.paymentStatus ? (
+                        <span className="admin-tag">
+                          {paymentStatusLabel(order.paymentStatus)}
+                        </span>
+                      ) : (
+                        <span className="admin-table__sub">—</span>
+                      )}
                     </td>
                     <td className="admin-table__sub">
                       {new Date(order.createdAt).toLocaleDateString("en-NG")}

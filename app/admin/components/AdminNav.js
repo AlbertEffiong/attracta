@@ -7,6 +7,7 @@ const links = [
   { href: "/admin", label: "Overview", key: null },
   { href: "/admin/products", label: "Clothes", key: "products" },
   { href: "/admin/orders", label: "Orders", key: "orders" },
+  { href: "/admin/payments", label: "Payments", key: "payments" },
   { href: "/admin/messages", label: "Messages", key: "messages" },
   { href: "/admin/subscribers", label: "Subscribers", key: "subscribers" },
   { href: "/admin/content", label: "Site content", key: null }

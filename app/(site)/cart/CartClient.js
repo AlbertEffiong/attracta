@@ -16,6 +16,13 @@ const EMPTY_FORM = {
   note: ""
 };
 
+function makeIdempotencyKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 export default function CartClient() {
   const { items, ready, updateQty, removeItem, clearCart } = useCart();
   const [promoInput, setPromoInput] = useState("");
@@ -25,6 +32,7 @@ export default function CartClient() {
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
   const [order, setOrder] = useState(null);
+  const [idempotencyKey, setIdempotencyKey] = useState(makeIdempotencyKey);
 
   const totals = useMemo(() => calculateTotals(items, promo), [items, promo]);
 
@@ -69,7 +77,8 @@ export default function CartClient() {
             qty: item.qty
           })),
           promo,
-          customer: form
+          customer: form,
+          idempotencyKey
         })
       });
       const data = await response.json();
@@ -78,14 +87,16 @@ export default function CartClient() {
         throw new Error(data.error || "We could not place your order.");
       }
 
-      if (data.authorizationUrl) {
-        window.location.href = data.authorizationUrl;
+      if (data.nextUrl) {
+        clearCart();
+        window.location.href = data.nextUrl;
         return;
       }
 
       setOrder(data);
       setStatus("success");
       setForm(EMPTY_FORM);
+      setIdempotencyKey(makeIdempotencyKey());
       clearCart();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (submitError) {
@@ -110,14 +121,15 @@ export default function CartClient() {
         </span>
         <h1>Thank you, {firstName}.</h1>
         <p>
-          Your order has been received and sent to the atelier. A confirmation
-          will arrive at <strong>{order.customer?.email}</strong> shortly. We
-          will write again when your pieces are ready to dispatch.
+          Your order has been received. To complete it, pay by bank transfer
+          using the details and payment link sent to{" "}
+          <strong>{order.customer?.email}</strong>. We will write again once your
+          payment is confirmed.
         </p>
         <div className="order-success__id">Order {order.orderId}</div>
         <p>
-          Total due on dispatch: <strong>{formatPrice(order.total)}</strong>.
-          This is a demonstration checkout — no payment has been taken.
+          Total due: <strong>{formatPrice(order.total)}</strong>. Once payment is
+          confirmed, your pieces enter production at the atelier.
         </p>
         <div className="order-success__actions">
           <Link href="/shop" className="btn btn--dark">
@@ -274,7 +286,8 @@ export default function CartClient() {
             <h2>Where shall we send it?</h2>
             <p>
               Our atelier will confirm your order by email within one working
-              day. No payment is taken in this demonstration.
+              day. After placing your order you will be taken to a secure page
+              with the bank details and a place to upload your payment proof.
             </p>
           </div>
           <form onSubmit={submitOrder}>
@@ -379,13 +392,13 @@ export default function CartClient() {
             >
               {status === "loading"
                 ? "Placing order…"
-                : `Place order — ${formatPrice(totals.total)}`}
+                : `Continue to payment — ${formatPrice(totals.total)}`}
             </button>
             <p className="form-note">
               By placing this order you agree to our{" "}
               <Link href="/terms">terms</Link> and{" "}
-              <Link href="/privacy">privacy policy</Link>. This is a
-              demonstration checkout — no payment is taken.
+              <Link href="/privacy">privacy policy</Link>. Payment is made by
+              bank transfer, and you will upload your receipt on the next page.
             </p>
           </form>
         </div>

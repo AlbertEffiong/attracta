@@ -93,8 +93,8 @@ export default function AboutPage() {
               meets <em>the hand.</em>
             </h2>
             <p className="split__copy">
-              Our atelier is tucked behind an unmarked door in Wuse II, where
-              craftsmanship takes precedence over everything else. Within its
+              Our atelier is tucked inside the Asokoro Ultra modern market,
+              where craftsmanship takes precedence over everything else. Within its
               walls, forty skilled artisans work at dedicated benches, each
               bringing a distinct expertise to the art of clothing. From fabric
               selection and cutting to stitching, shaping and finishing, every

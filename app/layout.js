@@ -43,7 +43,7 @@ export const metadata = {
     siteName: "Attracta Couture",
     images: [
       {
-        url: "https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=1200&q=80",
+        url: "https://images.pexels.com/photos/14622793/pexels-photo-14622793.jpeg?auto=compress&cs=tinysrgb&w=1200",
         width: 1200,
         height: 1500,
         alt: "Attracta Couture SS26 fashion campaign"

@@ -5,7 +5,7 @@ import ContactClient from "./ContactClient";
 export const metadata = {
   title: "Contact the House",
   description:
-    "Write to the Attracta Couture atelier in Wuse II, Abuja. Bespoke appointments, bridal consultations, order enquiries and client care."
+    "Write to the Attracta Couture atelier in Asokoro, Abuja. Bespoke appointments, bridal consultations, order enquiries and client care."
 };
 
 const FAQS = [
@@ -31,7 +31,7 @@ const FAQS = [
     id: "appointments",
     question: "How do bespoke commissions work?",
     answer:
-      "Begin with a private fitting in Wuse II or by video. We draft a personal pattern, select fabric and detailing together, then build your garment through a series of fittings over six weeks. Bespoke commissions start at ₦650,000 and include lifetime alterations."
+      "Begin with a private fitting at our Asokoro atelier or by video. We draft a personal pattern, select fabric and detailing together, then build your garment through a series of fittings over six weeks. Bespoke commissions start at ₦650,000 and include lifetime alterations."
   },
   {
     id: "returns",

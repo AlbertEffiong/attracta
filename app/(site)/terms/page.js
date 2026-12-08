@@ -1,3 +1,5 @@
+import { business } from "@/lib/business";
+
 export const metadata = {
   title: "Terms of Service",
   description:
@@ -61,19 +63,20 @@ export default function TermsPage() {
               without written permission from the house.
             </p>
 
-            <h2>Demonstration checkout</h2>
+            <h2>Payments</h2>
             <p>
-              This website is a portfolio demonstration. The checkout is fully
-              functional as a flow but does not process real payments, and no
-              money is taken. Orders placed here are stored locally for
-              demonstration purposes only.
+              Orders are paid by bank transfer. After placing an order you will
+              receive the atelier&apos;s bank details and a link to upload your
+              payment proof. Orders are confirmed once the payment has been
+              verified by the atelier. Please use your order number as the
+              transfer reference.
             </p>
 
             <h2>Contact</h2>
             <p>
-              Questions about these terms may be sent to
-              hello@attractacouture.com or by post to 18 Ahmadu Bello Way, Wuse
-              II, Abuja, Federal Capital Territory, Nigeria.
+              Questions about these terms may be sent to{" "}
+              <a href={`mailto:${business.email}`}>{business.email}</a> or by post
+              to {business.address}.
             </p>
           </div>
         </div>

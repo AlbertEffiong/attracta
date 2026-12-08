@@ -6,7 +6,7 @@ Editorial e-commerce experience for an Abuja fashion house — bespoke clothing,
 - **Database**: Neon (Postgres) — JSON documents in a single `collections` table
 - **Image storage**: S3-compatible bucket (Supabase Storage)
 - **Email**: Resend (welcome, contact, order confirmations)
-- **Payments**: Paystack (auto demo fallback when no key is set)
+- **Payments**: bank transfer with proof upload and admin verification
 
 ---
 
@@ -42,9 +42,11 @@ lib/
   catalog.js     product persistence (seeds from products.js on first run)
   site-content.js editable hero + campaigns
   products.js    static seed catalog + collections/lookbook/campaigns
+  bank-details.js admin-configurable receiving account for bank transfers
+  s3.js          shared S3 upload/download helpers
   admin-auth.js  HMAC-signed admin cookie
   email.js       Resend email helper (wrapEmail, sendEmail)
-  paystack.js    Paystack initialize/verify helpers
+  paystack.js    legacy Paystack helpers (checkout now uses bank transfer)
 components/      cart provider, header/footer, cards, forms
 public/          openapi.json, static assets
 ```
@@ -62,11 +64,13 @@ create table if not exists collections (
 );
 ```
 
-Collections in use: `products.json`, `orders.json`, `contact.json`, `newsletter.json`, `site-content.json`. The first request seeds `products.json` from `lib/products.js`.
+Collections in use: `products.json`, `orders.json`, `contact.json`, `newsletter.json`, `site-content.json`, `bank-details.json`. The first request seeds `products.json` from `lib/products.js`.
 
 ### Image uploads
 
 `POST /api/admin/uploads` validates the image (JPEG/PNG/WebP/GIF, ≤10 MB, magic-byte check) and streams it to S3 via `@aws-sdk/client-s3`. The stored `url` is saved on the product's `images[]`.
+
+Payment receipts are uploaded by customers to `POST /api/checkout/payment/upload` (JPEG/PNG/WebP/PDF, ≤10 MB, token-authenticated) and stored privately under `payment-proofs/`. Only signed-in admins can read them through `GET /api/admin/payments/{orderId}/proof`. Keep the bucket private (or the `payment-proofs/` prefix private) so receipts are never public.
 
 ### Email (Resend)
 
@@ -74,7 +78,8 @@ Collections in use: `products.json`, `orders.json`, `contact.json`, `newsletter.
 
 - **Newsletter signup** → welcome note to the subscriber.
 - **Contact form** → notification to the atelier (`EMAIL_TO`) with `Reply-To` set to the sender, plus an acknowledgement to the sender's own address.
-- **Checkout** → confirmation to the customer and a new-order notice to the atelier.
+- **Checkout** → confirmation to the customer with bank details and a payment-proof link, plus a new-order notice to the atelier.
+- **Payments** → receipt-received acknowledgement, then a payment-confirmed or payment-rejected email once the atelier verifies it.
 
 All user-facing mail is sent to whatever address the visitor provides.
 
@@ -98,7 +103,8 @@ Set `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TO` to enable; leave `RESEND_API_KEY`
 | `EMAIL_FROM` | Sender, e.g. `support@innovempia.com` |
 | `EMAIL_TO` | Atelier inbox for contact/order notifications |
 | `CORS_ORIGIN` | Comma-separated allowed frontend origins (e.g. Vercel URL); enables CORS on `/api/*` |
-| `PAYSTACK_SECRET_KEY` | *Optional* — enables Paystack; blank keeps demo checkout |
+| `NEXT_PUBLIC_SITE_URL` | *Optional* public origin (e.g. `https://attractacouture.com`) used in payment links inside order emails |
+| `PAYSTACK_SECRET_KEY` | *Optional legacy* — unused by the bank-transfer checkout |
 
 > **Security:** never commit `.env*` (already gitignored). Rotate any secret that has been shared in plaintext.
 
@@ -106,7 +112,7 @@ Set `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TO` to enable; leave `RESEND_API_KEY`
 
 ## API endpoints
 
-CORS is handled by `middleware.js` for `/api/*`. Set `CORS_ORIGIN` to a comma-separated list of allowed frontend origins (e.g. your Vercel domain). Cross-origin requests are allowed only from those origins, with `Access-Control-Allow-Credentials: true` so the admin cookie works; `OPTIONS` preflight returns `204`.
+CORS is handled by `proxy.js` for `/api/*`. Set `CORS_ORIGIN` to a comma-separated list of allowed frontend origins (e.g. your Vercel domain). Cross-origin requests are allowed only from those origins, with `Access-Control-Allow-Credentials: true` so the admin cookie works; `OPTIONS` preflight returns `204`.
 
 See the interactive docs at **`/api-docs`**. Summary:
 
@@ -117,13 +123,17 @@ See the interactive docs at **`/api-docs`**. Summary:
 - `POST /api/newsletter` — subscribe
 - `GET  /api/orders` — look up orders by customer email
 - `POST /api/orders/cancel` — customer cancels an order (reason required, sent to atelier)
-- `GET  /api/payments/verify` — verify a Paystack payment, mark order `paid`
+- `POST /api/checkout/payment/upload` — upload a bank-transfer receipt (order + token)
+- `GET  /api/payments/verify` — legacy Paystack verification (not used by the bank-transfer flow)
 
 **Admin** (requires `attracta_admin` cookie from `POST /api/admin/login`)
 - `POST /api/admin/login` · `POST /api/admin/logout`
 - `GET/POST /api/admin/products` · `PATCH/DELETE /api/admin/products/{id}`
 - `GET/PUT /api/admin/content`
 - `PATCH /api/admin/orders/{orderId}`
+- `GET/PUT /api/admin/bank-details`
+- `PATCH /api/admin/payments/{orderId}` — confirm or reject a payment
+- `GET /api/admin/payments/{orderId}/proof` — stream a private receipt
 - `DELETE /api/admin/messages/{index}` · `DELETE /api/admin/subscribers/{email}`
 - `POST /api/admin/uploads`
 
@@ -183,17 +193,21 @@ Orders follow a one-way pattern: **received → processing → shipped → deliv
 
 ## Bottlenecks addressed
 
-- **CORS** via `middleware.js` (`CORS_ORIGIN`).
+- **CORS** via `proxy.js` (`CORS_ORIGIN`).
 - **Admin cookie** uses `SameSite=None; Secure` in production + `credentials: "include"` on admin fetches (cross-domain ready).
 - **Rate limiting** on `checkout`, `contact`, `newsletter`, order lookup and cancel (`lib/rate-limit.js`, in-memory — use Upstash/Redis for multi-instance serverless).
-- **Body-size cap** (32 KB, uploads exempt) in `middleware.js`.
+- **Body-size cap** (32 KB; admin and payment uploads exempt) in `proxy.js`.
 - **Secrets** via env only; rotate anything shared in plaintext.
 
-## Payments (Paystack)
+## Payments (bank transfer)
 
-`lib/paystack.js` exposes `initializeTransaction()` and `verifyTransaction()`. Checkout is wired with a **safe fallback**: if `PAYSTACK_SECRET_KEY` is set it creates a `pending` order, initializes a Paystack transaction and returns `authorizationUrl` (the cart redirects there); otherwise it records a demo order with no payment. On the callback page `/checkout/complete`, `GET /api/payments/verify?reference=<orderId>` verifies with Paystack (never trusting the client) and marks the order `paid`.
+Checkout creates the order, generates a random `paymentToken` and redirects the customer to `/checkout/payment?order=<id>&token=<token>`. That page shows the receiving account from `bank-details.json` and lets the customer upload a receipt.
 
-To go live: set `PAYSTACK_SECRET_KEY`, and point Paystack's callback to `https://your-domain/checkout/complete`.
+1. An admin sets the receiving account at **`/admin/payments`** (bank name, account name, account number, optional sort code/SWIFT/instructions). Nothing is invented by the app — until it is configured, customers are asked to contact the atelier.
+2. `POST /api/checkout/payment/upload` validates the token, streams the receipt to private S3 storage and sets the order's `paymentStatus` to **Payment Under Review**.
+3. The admin reviews the receipt at **`/admin/payments`** and marks it **Payment Confirmed** or **Payment Rejected** (with a reason). The customer is emailed either way.
+
+Fulfilment status (`received → processing → shipped → delivered`) is separate from payment status (`Pending Payment → Payment Under Review → Payment Confirmed / Payment Rejected`), so the existing order workflow is unchanged. `lib/paystack.js` and `/api/payments/verify` are kept as legacy, unused helpers.
 
 ## Business details
 

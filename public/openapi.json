@@ -57,8 +57,41 @@
         },
         "responses": {
           "201": { "description": "Order created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CheckoutResponse" } } } },
+          "200": { "description": "Duplicate idempotency key — returns the original order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CheckoutResponse" } } } },
           "400": { "description": "Validation error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "429": { "description": "Rate limited" },
           "500": { "description": "Server error" }
+        }
+      }
+    },
+    "/api/checkout/payment/upload": {
+      "post": {
+        "tags": ["Storefront"],
+        "summary": "Upload a bank-transfer receipt (authenticated by order token)",
+        "description": "Accepts JPEG, PNG, WebP or PDF up to 10 MB. Sets the order's paymentStatus to `Payment Under Review`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["orderId", "token", "file"],
+                "properties": {
+                  "orderId": { "type": "string" },
+                  "token": { "type": "string", "description": "paymentToken from the order confirmation email" },
+                  "file": { "type": "string", "format": "binary" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Receipt stored", "content": { "application/json": { "schema": { "type": "object", "properties": { "ok": { "type": "boolean" }, "paymentStatus": { "type": "string" }, "proof": { "type": "object" } } } } } },
+          "400": { "description": "Missing fields or invalid file size" },
+          "404": { "description": "Order/token not found" },
+          "409": { "description": "Order already confirmed" },
+          "415": { "description": "Unsupported or invalid file type" },
+          "429": { "description": "Rate limited" }
         }
       }
     },
@@ -184,6 +217,72 @@
         "responses": { "200": { "description": "Updated" }, "400": { "description": "Invalid status" }, "404": { "description": "Not found" } }
       }
     },
+    "/api/admin/bank-details": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "Get the receiving bank account",
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BankDetailsResponse" } } } },
+          "401": { "description": "Unauthorized" }
+        }
+      },
+      "put": {
+        "tags": ["Admin"],
+        "summary": "Set or clear the receiving bank account",
+        "description": "If any of bankName/accountName/accountNumber is supplied, all three are required. Submitting all-empty clears the details.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BankDetails" } } }
+        },
+        "responses": {
+          "200": { "description": "Saved", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BankDetailsResponse" } } } },
+          "400": { "description": "Incomplete bank details" },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/api/admin/payments/{orderId}": {
+      "parameters": [{ "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "patch": {
+        "tags": ["Admin"],
+        "summary": "Confirm or reject a bank transfer",
+        "description": "Rejecting requires a note of at least 3 characters. The customer is emailed with the decision.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["paymentStatus"],
+                "properties": {
+                  "paymentStatus": { "type": "string", "enum": ["Payment Confirmed", "Payment Rejected"] },
+                  "note": { "type": "string", "description": "Reason (required when rejecting)" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated", "content": { "application/json": { "schema": { "type": "object", "properties": { "order": { "$ref": "#/components/schemas/Order" } } } } } },
+          "400": { "description": "Invalid decision or missing rejection reason" },
+          "401": { "description": "Unauthorized" },
+          "404": { "description": "Order not found" }
+        }
+      }
+    },
+    "/api/admin/payments/{orderId}/proof": {
+      "parameters": [{ "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "get": {
+        "tags": ["Admin"],
+        "summary": "Stream a private payment receipt",
+        "responses": {
+          "200": { "description": "Receipt bytes", "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
+          "401": { "description": "Unauthorized" },
+          "404": { "description": "No receipt on file" },
+          "500": { "description": "Storage error" }
+        }
+      }
+    },
     "/api/admin/messages/{index}": {
       "parameters": [{ "name": "index", "in": "path", "required": true, "schema": { "type": "integer" }, "description": "Zero-based position in the contact collection" }],
       "delete": { "tags": ["Admin"], "summary": "Delete a contact message", "responses": { "200": { "description": "Deleted" }, "404": { "description": "Not found" } } }
@@ -214,7 +313,7 @@
     "/api/payments/verify": {
       "get": {
         "tags": ["Storefront"],
-        "summary": "Verify a Paystack payment and mark the order paid",
+        "summary": "Legacy Paystack verification (not used by the bank-transfer checkout)",
         "parameters": [
           { "name": "reference", "in": "query", "required": true, "schema": { "type": "string" }, "description": "Order reference (orderId), also accepted as trxref" }
         ],
@@ -340,6 +439,7 @@
             }
           },
           "promo": { "type": "string", "examples": ["ATTRACTA10"] },
+          "idempotencyKey": { "type": "string", "description": "Client-generated key so a double submit returns the same order" },
           "customer": {
             "type": "object",
             "required": ["name", "email", "phone", "address", "city", "state"],
@@ -363,7 +463,29 @@
           "discount": { "type": "integer" },
           "shipping": { "type": "integer" },
           "total": { "type": "integer" },
+          "status": { "type": "string", "enum": ["received", "processing", "shipped", "delivered", "cancelled"] },
+          "paymentStatus": { "type": "string", "enum": ["Pending Payment", "Payment Under Review", "Payment Confirmed", "Payment Rejected"] },
+          "nextUrl": { "type": ["string", "null"], "description": "Relative payment page URL including order token" },
+          "duplicate": { "type": "boolean", "description": "Present when an idempotent replay returned the original order" },
           "customer": { "type": "object", "properties": { "name": { "type": "string" }, "email": { "type": "string" } } }
+        }
+      },
+      "BankDetails": {
+        "type": "object",
+        "properties": {
+          "bankName": { "type": "string" },
+          "accountName": { "type": "string" },
+          "accountNumber": { "type": "string" },
+          "sortCode": { "type": "string" },
+          "swiftCode": { "type": "string" },
+          "instructions": { "type": "string" }
+        }
+      },
+      "BankDetailsResponse": {
+        "type": "object",
+        "properties": {
+          "details": { "$ref": "#/components/schemas/BankDetails" },
+          "configured": { "type": "boolean" }
         }
       },
       "SiteContent": {
@@ -413,6 +535,10 @@
           "items": { "type": "array", "items": { "type": "object" } },
           "totals": { "type": "object" },
           "createdAt": { "type": "string" },
+          "paymentStatus": { "type": ["string", "null"], "enum": ["Pending Payment", "Payment Under Review", "Payment Confirmed", "Payment Rejected", null] },
+          "paymentMethod": { "type": ["string", "null"], "examples": ["bank-transfer"] },
+          "paymentNote": { "type": ["string", "null"], "description": "Reason attached to a rejected payment" },
+          "paymentUrl": { "type": ["string", "null"], "description": "Relative payment-page URL (order + token) when payment is not yet confirmed" },
           "cancelReason": { "type": ["string", "null"] },
           "cancelledBy": { "type": ["string", "null"] }
         }

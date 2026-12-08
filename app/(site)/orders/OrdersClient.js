@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { formatPrice } from "@/lib/format";
-import { ORDER_FLOW, STATUS_LABELS, canTransition } from "@/lib/order-status";
+import {
+  ORDER_FLOW,
+  STATUS_LABELS,
+  canTransition,
+  paymentStatusLabel
+} from "@/lib/order-status";
 import { IconClose } from "@/components/Icons";
 
 function Timeline({ order }) {
@@ -146,12 +151,25 @@ export default function OrdersClient() {
                     {new Date(order.createdAt).toLocaleDateString("en-NG")}
                   </span>
                 </div>
-                <span className={`admin-tag ${order.status === "cancelled" ? "" : "admin-tag--gold"}`}>
-                  {STATUS_LABELS[order.status]}
-                </span>
+                <div className="order-card__tags">
+                  <span className={`admin-tag ${order.status === "cancelled" ? "" : "admin-tag--gold"}`}>
+                    {STATUS_LABELS[order.status]}
+                  </span>
+                  {order.paymentStatus ? (
+                    <span className="payment-badge">
+                      {paymentStatusLabel(order.paymentStatus)}
+                    </span>
+                  ) : null}
+                </div>
               </header>
 
               <Timeline order={order} />
+
+              {order.paymentStatus === "Payment Rejected" && order.paymentNote ? (
+                <p className="order-card__payment-note">
+                  Payment note: {order.paymentNote}
+                </p>
+              ) : null}
 
               <div className="order-card__items">
                 {order.items.map((item, index) => (
@@ -169,15 +187,24 @@ export default function OrdersClient() {
 
               <footer className="order-card__foot">
                 <span>Total {formatPrice(order.totals?.total)}</span>
-                {canTransition(order.status, "cancelled") ? (
-                  <button
-                    type="button"
-                    className="btn-admin btn-admin--danger btn-admin--small"
-                    onClick={() => openCancel(order)}
-                  >
-                    Cancel order
-                  </button>
-                ) : null}
+                <div className="order-card__actions">
+                  {order.paymentUrl ? (
+                    <Link href={order.paymentUrl} className="btn btn--sm">
+                      {order.paymentStatus === "Payment Under Review"
+                        ? "View payment"
+                        : "Complete payment"}
+                    </Link>
+                  ) : null}
+                  {canTransition(order.status, "cancelled") ? (
+                    <button
+                      type="button"
+                      className="btn btn--sm btn--danger"
+                      onClick={() => openCancel(order)}
+                    >
+                      Cancel order
+                    </button>
+                  ) : null}
+                </div>
               </footer>
             </article>
           ))}
@@ -202,10 +229,10 @@ export default function OrdersClient() {
               This cannot be undone. Please tell us why so the atelier can help.
             </p>
             <label htmlFor="cancel-reason">Reason</label>
-            <textarea
-              id="cancel-reason"
-              className="admin-textarea"
-              rows={3}
+              <textarea
+                id="cancel-reason"
+                className="modal-textarea"
+                rows={3}
               placeholder="e.g. ordered the wrong size"
               value={reason}
               onChange={(event) => setReason(event.target.value)}

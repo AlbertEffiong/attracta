@@ -1,9 +1,10 @@
+import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { getProducts } from "@/lib/catalog";
 import { calculateTotals, formatPrice } from "@/lib/format";
-import { appendRecord } from "@/lib/storage";
+import { appendRecord, readRecords } from "@/lib/storage";
 import { sendEmail, wrapEmail, escapeHtml } from "@/lib/email";
-import { isPaystackEnabled, initializeTransaction } from "@/lib/paystack";
+import { EMPTY_BANK_DETAILS, getBankDetails, isBankConfigured } from "@/lib/bank-details";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -18,6 +19,56 @@ function createOrderId() {
 
 function clean(value, max = 200) {
   return String(value || "").trim().slice(0, max);
+}
+
+function paymentPath(orderId, token) {
+  return `/checkout/payment?order=${encodeURIComponent(orderId)}&token=${encodeURIComponent(token)}`;
+}
+
+function siteOrigin(request) {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL;
+  if (configured) return configured.replace(/\/$/, "");
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return "https://attractacouture.com";
+  }
+}
+
+function bankDetailsBlock(bank) {
+  if (!isBankConfigured(bank)) {
+    return "<p>Our bank details will follow in a separate message. If you need them now, reply to this email and the atelier will assist you.</p>";
+  }
+  const rows = [
+    ["Bank", bank.bankName],
+    ["Account name", bank.accountName],
+    ["Account number", bank.accountNumber],
+    ["Sort code", bank.sortCode],
+    ["SWIFT", bank.swiftCode]
+  ]
+    .filter(([, value]) => value)
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding:4px 12px 4px 0;color:#8a8a8a;">${escapeHtml(label)}</td><td>${escapeHtml(value)}</td></tr>`
+    )
+    .join("");
+  return `<table style="border-collapse:collapse;font-size:15px;">${rows}</table>${
+    bank.instructions ? `<p style="margin-top:12px;">${escapeHtml(bank.instructions)}</p>` : ""
+  }`;
+}
+
+function orderPayload(record, request) {
+  return {
+    orderId: record.orderId,
+    subtotal: record.totals?.subtotal,
+    discount: record.totals?.discount,
+    shipping: record.totals?.shipping,
+    total: record.totals?.total,
+    status: record.status,
+    paymentStatus: record.paymentStatus || "Pending Payment",
+    nextUrl: record.paymentToken ? paymentPath(record.orderId, record.paymentToken) : null,
+    customer: { name: record.customer?.name, email: record.customer?.email }
+  };
 }
 
 export async function POST(request) {
@@ -61,6 +112,7 @@ export async function POST(request) {
     const city = clean(customer.city, 80);
     const state = clean(customer.state, 80);
     const note = clean(customer.note, 500);
+    const idempotencyKey = clean(body.idempotencyKey, 80);
 
     if (name.length < 2) {
       return NextResponse.json(
@@ -85,6 +137,21 @@ export async function POST(request) {
         { error: "Please provide a complete delivery address." },
         { status: 400 }
       );
+    }
+
+    if (idempotencyKey) {
+      const existing = (await readRecords("orders.json")).find(
+        (order) =>
+          order.idempotencyKey === idempotencyKey &&
+          String(order.customer?.email || "").toLowerCase() === email &&
+          order.paymentToken
+      );
+      if (existing) {
+        return NextResponse.json(
+          { ...orderPayload(existing, request), duplicate: true },
+          { status: 200 }
+        );
+      }
     }
 
     const products = await getProducts();
@@ -129,6 +196,8 @@ export async function POST(request) {
 
     const promo = clean(body.promo, 24).toUpperCase();
     const totals = calculateTotals(resolvedItems, promo);
+    const now = new Date().toISOString();
+    const paymentToken = randomUUID();
 
     const record = {
       orderId: createOrderId(),
@@ -137,35 +206,21 @@ export async function POST(request) {
       promo: totals.code || null,
       customer: { name, email, phone, address, city, state, note },
       status: "received",
-      createdAt: new Date().toISOString()
+      paymentMethod: "bank-transfer",
+      paymentStatus: "Pending Payment",
+      paymentToken,
+      idempotencyKey: idempotencyKey || null,
+      paymentHistory: [
+        { status: "Pending Payment", at: now, by: "system" }
+      ],
+      createdAt: now,
+      updatedAt: now
     };
 
-    let authorizationUrl = null;
-
-    if (isPaystackEnabled() && totals.total > 0) {
-      try {
-        const callbackUrl = new URL("/checkout/complete", request.url).toString();
-        const payment = await initializeTransaction({
-          amount: Math.round(totals.total * 100),
-          email,
-          reference: record.orderId,
-          callbackUrl,
-          metadata: { orderId: record.orderId }
-        });
-        authorizationUrl = payment.authorization_url;
-        record.status = "pending";
-        record.payment = {
-          provider: "paystack",
-          reference: record.orderId,
-          authorizationUrl
-        };
-      } catch {
-        // If Paystack init fails, fall back to the demo (unpaid) order flow.
-        authorizationUrl = null;
-      }
-    }
-
     await appendRecord("orders.json", record);
+
+    const bank = await getBankDetails().catch(() => EMPTY_BANK_DETAILS);
+    const paymentUrl = `${siteOrigin(request)}${paymentPath(record.orderId, paymentToken)}`;
 
     const lines = resolvedItems
       .map(
@@ -178,10 +233,10 @@ export async function POST(request) {
       await sendEmail({
         to: email,
         replyTo: process.env.EMAIL_TO || process.env.EMAIL_FROM,
-        subject: `Your Attracta order ${record.orderId}`,
+        subject: `Your Attracta order ${record.orderId} — bank transfer details`,
         html: wrapEmail({
           title: `Thank you, ${escapeHtml(name.split(" ")[0] || "friend")}.`,
-          body: `<p>Your order has been received and sent to the atelier.</p><ul style="padding-left:18px;">${lines}</ul><p style="margin-top:16px;">Total: <strong>${formatPrice(totals.total)}</strong></p><p style="margin-top:16px;">Order <strong>${record.orderId}</strong>. We will write again when your pieces are ready to dispatch.</p>`
+          body: `<p>Your order has been received and sent to the atelier. Please complete payment by bank transfer using the details below.</p><ul style="padding-left:18px;">${lines}</ul><p style="margin-top:16px;">Total: <strong>${formatPrice(totals.total)}</strong></p><p style="margin-top:16px;">Reference: <strong>${record.orderId}</strong></p>${bankDetailsBlock(bank)}<p style="margin-top:20px;"><a href="${paymentUrl}" style="display:inline-block;background:#171717;color:#fff;padding:12px 20px;text-decoration:none;">Upload your payment proof</a></p><p style="margin-top:16px;">Once you have paid, upload a receipt on the payment page so we can confirm your order. We will write again as soon as it is verified.</p>`
         })
       });
     } catch {
@@ -195,7 +250,7 @@ export async function POST(request) {
         subject: `New order ${record.orderId} — ${formatPrice(totals.total)}`,
         html: wrapEmail({
           title: "A new order for the atelier.",
-          body: `<p><strong>${escapeHtml(name)}</strong> · ${escapeHtml(email)} · ${escapeHtml(phone)}</p><p>${escapeHtml(address)}, ${escapeHtml(city)}, ${escapeHtml(state)}</p><ul style="padding-left:18px;">${lines}</ul><p>Total: <strong>${formatPrice(totals.total)}</strong></p>${note ? `<p>Note: ${escapeHtml(note)}</p>` : ""}`
+          body: `<p><strong>${escapeHtml(name)}</strong> · ${escapeHtml(email)} · ${escapeHtml(phone)}</p><p>${escapeHtml(address)}, ${escapeHtml(city)}, ${escapeHtml(state)}</p><ul style="padding-left:18px;">${lines}</ul><p>Total: <strong>${formatPrice(totals.total)}</strong></p><p>Payment: bank transfer · Pending payment</p>${note ? `<p>Note: ${escapeHtml(note)}</p>` : ""}<p style="margin-top:16px;"><a href="${paymentUrl}">Open the payment page</a></p>`
         })
       });
     } catch {
@@ -203,17 +258,7 @@ export async function POST(request) {
     }
 
     return NextResponse.json(
-      {
-        orderId: record.orderId,
-        subtotal: totals.subtotal,
-        discount: totals.discount,
-        shipping: totals.shipping,
-        total: totals.total,
-        status: record.status,
-        paymentRequired: Boolean(authorizationUrl),
-        authorizationUrl,
-        customer: { name, email }
-      },
+      orderPayload(record, request),
       { status: 201 }
     );
   } catch {

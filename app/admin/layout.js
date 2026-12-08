@@ -26,6 +26,9 @@ export default async function AdminLayout({ children }) {
   const counts = {
     products: products.length,
     orders: orders.length,
+    payments: orders.filter(
+      (order) => order.paymentStatus === "Payment Under Review"
+    ).length,
     messages: messages.length,
     subscribers: subscribers.length
   };

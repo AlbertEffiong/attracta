@@ -746,3 +746,12 @@
     grid-template-columns: 1fr;
   }
 }
+
+.admin-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.admin-link:hover {
+  color: var(--accent-deep);
+}

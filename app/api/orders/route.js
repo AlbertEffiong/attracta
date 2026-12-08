@@ -30,6 +30,15 @@ export async function GET(request) {
       items: order.items || [],
       totals: order.totals || {},
       createdAt: order.createdAt,
+      paymentStatus: order.paymentStatus || null,
+      paymentMethod: order.paymentMethod || null,
+      paymentNote: order.payment?.note || null,
+      paymentUrl:
+        order.paymentToken && order.paymentStatus !== "Payment Confirmed"
+          ? `/checkout/payment?order=${encodeURIComponent(
+              order.orderId
+            )}&token=${encodeURIComponent(order.paymentToken)}`
+          : null,
       cancelReason: order.cancelReason || null,
       cancelledBy: order.cancelledBy || null
     }));

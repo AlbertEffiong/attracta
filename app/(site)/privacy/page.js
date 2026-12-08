@@ -1,3 +1,5 @@
+import { business } from "@/lib/business";
+
 export const metadata = {
   title: "Privacy Policy",
   description:
@@ -65,7 +67,8 @@ export default function PrivacyPage() {
               Order, contact and newsletter records are stored securely and
               retained only as long as needed for client care, legal and
               accounting purposes. You may ask us to delete your details at any
-              time by writing to hello@attractacouture.com.
+              time by writing to{" "}
+              <a href={`mailto:${business.email}`}>{business.email}</a>.
             </p>
 
             <h2>Cookies</h2>
@@ -78,16 +81,16 @@ export default function PrivacyPage() {
             <h2>Your rights</h2>
             <p>
               You may request a copy of the information we hold about you, ask us
-              to correct it, or ask us to delete it. Write to
-              hello@attractacouture.com and we will respond within 30 days.
+              to correct it, or ask us to delete it. Write to{" "}
+              <a href={`mailto:${business.email}`}>{business.email}</a> and we
+              will respond within 30 days.
             </p>
 
             <h2>Contact</h2>
             <p>
-              Attracta Couture, 18 Ahmadu Bello Way, Wuse II, Abuja, Federal
-              Capital Territory, Nigeria.
+              {business.name}, {business.address}.
               <br />
-              hello@attractacouture.com
+              <a href={`mailto:${business.email}`}>{business.email}</a>
             </p>
           </div>
         </div>

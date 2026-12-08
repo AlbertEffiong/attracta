@@ -35,5 +35,7 @@ services:
         sync: false
       - key: CORS_ORIGIN
         sync: false
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
       - key: PAYSTACK_SECRET_KEY
         sync: false
