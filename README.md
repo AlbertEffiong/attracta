@@ -100,7 +100,7 @@ Set `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_TO` to enable; leave `RESEND_API_KEY`
 | `ADMIN_PASSWORD` | Admin login password |
 | `ADMIN_SECRET` | HMAC secret for the admin cookie |
 | `RESEND_API_KEY` | Resend API key (blank disables email) |
-| `EMAIL_FROM` | Sender, e.g. `support@innovempia.com` |
+| `EMAIL_FROM` | Sender, e.g. `support@attractacouture.com` |
 | `EMAIL_TO` | Atelier inbox for contact/order notifications |
 | `CORS_ORIGIN` | Comma-separated allowed frontend origins (e.g. Vercel URL); enables CORS on `/api/*` |
 | `NEXT_PUBLIC_SITE_URL` | *Optional* public origin (e.g. `https://attractacouture.com`) used in payment links inside order emails |
@@ -211,4 +211,4 @@ Fulfilment status (`received → processing → shipped → delivered`) is separ
 
 ## Business details
 
-Contact/address/social info lives in `lib/business.js` (used by the footer and contact page): Asokoro Ultra modern market, Abuja · 0904 229 5932 · Instagram `@attracta_couture` · TikTok `@attracta.couture` · `support@innovempia.com`.
+Contact/address/social info lives in `lib/business.js` (used by the footer and contact page): Asokoro Ultra modern market, Abuja · 0904 229 5932 · Instagram `@attracta_couture` · TikTok `@attracta.couture` · `support@attractacouture.com`.
