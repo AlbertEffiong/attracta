@@ -16,7 +16,7 @@ export default function ApiDocsPage() {
     const init = () => {
       if (initialized.current || !containerRef.current) return;
       if (!window.SwaggerUIBundle) {
-        setError("Swagger UI failed to load from the CDN.");
+        setError("Swagger UI failed to load from the CDN..");
         return;
       }
       initialized.current = true;
