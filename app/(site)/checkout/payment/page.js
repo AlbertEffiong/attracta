@@ -5,6 +5,11 @@ import {
   getBankDetails,
   isBankConfigured
 } from "@/lib/bank-details";
+import {
+  toPublicPaymentOrder,
+  toPublicBankDetails,
+  backendOrigin
+} from "@/lib/payment";
 import PaymentClient from "./PaymentClient";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +42,37 @@ function InvalidLink() {
   );
 }
 
+async function readFromDatabase(orderId, token) {
+  if (!process.env.DATABASE_URL) return null;
+  try {
+    const orders = await readRecords("orders.json");
+    return (
+      orders.find(
+        (entry) => entry.orderId === orderId && entry.paymentToken === token
+      ) || null
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function readFromBackend(orderId, token) {
+  const origin = backendOrigin();
+  if (!origin) return null;
+  try {
+    const response = await fetch(
+      `${origin}/api/checkout/payment?order=${encodeURIComponent(
+        orderId
+      )}&token=${encodeURIComponent(token)}`,
+      { cache: "no-store" }
+    );
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
 export default async function CheckoutPaymentPage({ searchParams }) {
   const params = await searchParams;
   const orderId = String(params?.order || "");
@@ -45,46 +81,31 @@ export default async function CheckoutPaymentPage({ searchParams }) {
   if (!orderId || !token) return <InvalidLink />;
 
   let order = null;
-  try {
-    const orders = await readRecords("orders.json");
-    order = orders.find(
-      (entry) => entry.orderId === orderId && entry.paymentToken === token
-    );
-  } catch {
-    order = null;
+  let bank = EMPTY_BANK_DETAILS;
+  let bankConfigured = false;
+
+  const stored = await readFromDatabase(orderId, token);
+  if (stored) {
+    order = toPublicPaymentOrder(stored);
+    bank = await getBankDetails().catch(() => EMPTY_BANK_DETAILS);
+    bankConfigured = isBankConfigured(bank);
+  } else {
+    const payload = await readFromBackend(orderId, token);
+    if (payload?.order) {
+      order = payload.order;
+      bank = payload.bank || EMPTY_BANK_DETAILS;
+      bankConfigured = Boolean(payload.bankConfigured);
+    }
   }
 
   if (!order) return <InvalidLink />;
 
-  const bank = await getBankDetails().catch(() => EMPTY_BANK_DETAILS);
-  const proof = order.payment?.proof || null;
-
-  const safeOrder = {
-    orderId: order.orderId,
-    name: order.customer?.name || "",
-    email: order.customer?.email || "",
-    items: order.items || [],
-    totals: order.totals || {},
-    paymentStatus: order.paymentStatus || "Pending Payment",
-    proof: proof
-      ? { name: proof.name, uploadedAt: proof.uploadedAt }
-      : null,
-    note: order.payment?.note || null
-  };
-
   return (
     <PaymentClient
-      order={safeOrder}
+      order={order}
       token={token}
-      bank={{
-        bankName: bank.bankName,
-        accountName: bank.accountName,
-        accountNumber: bank.accountNumber,
-        sortCode: bank.sortCode,
-        swiftCode: bank.swiftCode,
-        instructions: bank.instructions
-      }}
-      bankConfigured={isBankConfigured(bank)}
+      bank={toPublicBankDetails(bank)}
+      bankConfigured={bankConfigured}
     />
   );
 }
