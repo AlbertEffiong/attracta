@@ -10,7 +10,7 @@ export async function uploadAdminImage(file) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.error || "We could not upload that image.");
+    throw new Error(data.error || "image file too large .");
   }
 
   return data.url;
